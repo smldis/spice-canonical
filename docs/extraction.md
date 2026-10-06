@@ -105,6 +105,19 @@ A device's type comes from its `.MODEL` declaration where one applies, so an `M`
 device using a model declared `NMOS` is typed `nmos` rather than `mosfet`. When
 the model is not declared in the expanded deck, the generic type is kept.
 
+In ngspice mode, a declared `VDMOS` model selects the three-terminal
+`d/g/s` interface, or `d/g/s/tj/tc` when the two thermal nodes and `thermal`
+flag are present. The type remains `vdmos`; no external body is invented and
+neither polarity nor ideal-switch behavior is inferred from model parameters.
+The model identifier, instance flags and named parameters remain available.
+Unsupported or ambiguous MOS terminal/model boundaries produce an unresolved
+device with raw text and a diagnostic. In particular, a three-terminal row with
+an unavailable model cannot establish a VDMOS interface. Ordinary four-terminal
+MOS with an unavailable model retains its generic interface as before.
+
+This follows the [ngspice VDMOS syntax](https://nmg.gitlab.io/ngspice-manual/mosfets/powermosfetmodel_vdmos.html)
+and the pinned [thermal example](https://github.com/imr/ngspice/blob/a80f6e3e95d51534905b1f23410a951802666656/examples/vdmos/100W.sp).
+
 Pass `spice_format="ngspice"` to the Python API, or `--format ngspice` to the
 CLI, for ngspice decks. Ngspice mode additionally handles:
 

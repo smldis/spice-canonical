@@ -645,6 +645,8 @@ def _parse_device(
         return _parse_subcircuit_instance(raw, subcircuits, diagnostics)
     if prefix == "Q":
         return _parse_bjt(raw, models, diagnostics)
+    if prefix == "M":
+        return _parse_mos(raw, models, diagnostics, spice_format=spice_format)
     if prefix == "K":
         return _parse_mutual_inductor(raw, diagnostics)
     spec = _FIXED_DEVICE_SPECS.get(prefix)
@@ -673,6 +675,52 @@ def _parse_device(
         model = _parameter_value(parameters, "model")
         device_type = _type_from_model(model, spec.type, models)
     return Device(name, device_type, connections, tuple(parameters))
+
+
+def _parse_mos(
+    raw: _RawDevice,
+    models: dict[str, tuple[str, str]],
+    diagnostics: list[Diagnostic],
+    *,
+    spice_format: SpiceFormat,
+) -> Device:
+    """Preserve the declared ngspice VDMOS interface without inventing a body.
+
+    Ordinary MOS has four electrical terminals. Declared VDMOS has three,
+    optionally followed by junction/case thermal terminals. Model contents do
+    not become polarity, channel interchangeability or operating evidence.
+    """
+    positional, named = _split_parameters(raw.tokens[1:])
+    vdmos_positions = [i for i in range(3, len(positional))
+                       if models.get(positional[i].casefold(), ("", ""))[1].casefold() == "vdmos"]
+    if vdmos_positions:
+        if spice_format != "ngspice" or len(vdmos_positions) != 1:
+            return _unresolved_device(raw, "unsupported or ambiguous VDMOS terminal/model boundary", diagnostics)
+        model_index = vdmos_positions[0]
+        flags = tuple(p.casefold() for p in positional[model_index + 1:])
+        if (model_index not in {3, 5}
+                or any(flag not in {"off", "thermal"} for flag in flags)
+                or (model_index == 5 and "thermal" not in flags)):
+            return _unresolved_device(raw, "VDMOS requires d/g/s and optional two thermal terminals with thermal flag", diagnostics)
+        # A second declared model at the ordinary MOS position leaves the
+        # terminal/model split ambiguous (a node may share a model's name).
+        if model_index != 4 and len(positional) > 4 and positional[4].casefold() in models:
+            return _unresolved_device(raw, "ambiguous MOS terminal/model boundary", diagnostics)
+        pins = ("d", "g", "s") if model_index == 3 else ("d", "g", "s", "tj", "tc")
+        device_type = "vdmos"
+    else:
+        if (len(positional) < 5
+                or (positional[4].casefold() == "off" and "off" not in models)
+                or (spice_format == "ngspice" and "thermal" in
+                    (p.casefold() for p in positional[4:]))):
+            return _unresolved_device(raw, "MOS requires four electrical terminals and model, or a declared VDMOS interface", diagnostics)
+        pins, model_index = ("d", "g", "s", "b"), 4
+        device_type = _type_from_model(positional[model_index], "mosfet", models)
+    connections = tuple(Connection(pin, net) for pin, net in zip(pins, positional[:model_index], strict=True))
+    parameters = [Parameter("model", positional[model_index])]
+    if positional[model_index + 1:]:
+        parameters.append(Parameter("arguments", " ".join(positional[model_index + 1:])))
+    return Device(raw.tokens[0], device_type, connections, tuple((*parameters, *named)))
 
 
 def _parse_subcircuit_instance(

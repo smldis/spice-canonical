@@ -143,3 +143,17 @@ An authored `source_type` collision can still lose its ambiguous call status
 when projection omits the candidate definitions; the current tables have no
 explicit ambiguity marker. This is an observed limit, not a claim that the
 call has a known missing target.
+
+## Power-device terminal evidence
+
+The 2026-10-05 decomposition study exposed silent terminal/model corruption in
+public three-terminal and thermal ngspice VDMOS examples. Treating every `M`
+instance as a four-terminal integrated MOS misplaced model and thermal tokens.
+Declared ngspice VDMOS now preserves `d/g/s`, or `d/g/s/tj/tc` for the explicit
+thermal form, and keeps technology type `vdmos` plus model identity. Ambiguous,
+unsupported and missing-model interfaces retain raw unresolved evidence with a
+diagnostic. Ordinary four-terminal MOS behavior remains available. This is an
+extraction correction, not model-body interpretation, electrical qualification
+or permission to treat power channels as ideal CMOS switches. The containing
+decomposition experiment owns source fixtures and standalone preservation
+checks; prototype maturity is unchanged.
